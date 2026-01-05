@@ -1,0 +1,15 @@
+{
+  "name": "MessApp",
+  "short_name": "MessApp",
+  "start_url": "index.html",
+  "display": "standalone",
+  "background_color": "##25D366",
+  "theme_color": "#00a884",
+  "icons": [
+    {
+      "src": "icon.png", 
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

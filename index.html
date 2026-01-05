@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MessApp</title>
+    
+    <link rel="manifest" href="manifest.json">
+
+<link rel="apple-touch-icon" href="icon.png">
+
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background-color: #d1d7db; margin: 0; }
+        .app-container { display: flex; height: 100vh; width: 100%; max-width: 1400px; margin: 0 auto; position: relative; }
+        
+        /* Animasi Muncul */
+@keyframes popIn {
+    from { opacity: 0; transform: scale(0.8); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+body {
+    overscroll-behavior-y: contain;
+}
+
+.unread-badge {
+    background-color: #25d366;
+    color: white;
+    font-size: 12px;
+    font-weight: bold;
+    min-width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px;
+    margin-left: auto; /* Menggeser ke pojok kanan */
+    animation: popIn 0.3s ease;
+}
+
+/* Efek saat pesan ditekan */
+.message:active {
+    filter: brightness(0.9);
+    transform: scale(0.98);
+    transition: 0.1s;
+}
+
+/* Menghilangkan seleksi teks saat tekan lama agar tidak mengganggu */
+.message {
+    -webkit-user-select: none; /* Safari */
+    -ms-user-select: none; /* IE 10 dan lebih baru */
+    user-select: none; /* Standar */
+    -webkit-touch-callout: none; /* iOS Safari */
+}
+
+.message {
+    transition: transform 0.1s;
+}
+.message:active {
+    transform: scale(0.95); /* Efek sedikit mengecil saat ditekan */
+}
+
+/* Style khusus untuk pesan stiker */
+.message.sticker {
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+}
+.message.sticker img {
+    width: 150px;
+    height: 150px;
+    display: block;
+}
+/* Modal daftar stiker */
+.sticker-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    max-height: 300px;
+    overflow-y: auto;
+    padding: 10px;
+}
+.sticker-item {
+    cursor: pointer;
+    transition: 0.2s;
+    border-radius: 8px;
+}
+.sticker-item:hover {
+    background: #f0f2f5;
+    transform: scale(1.1);
+}
+
+.custom-alert-overlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.4); display: flex;
+    align-items: center; justify-content: center; z-index: 9999;
+}
+
+.custom-alert-box {
+    background: white; padding: 25px; border-radius: 15px;
+    width: 320px; text-align: center; 
+    box-shadow: 0 15px 35px rgba(0,0,0,0.2);
+    animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.custom-alert-box h3 { margin-top: 0; color: #111b21; }
+.custom-alert-box p { color: #667781; font-size: 15px; margin-bottom: 25px; }
+
+.alert-btns { display: flex; justify-content: center; gap: 10px; }
+.btn-alert { 
+    padding: 10px 20px; border-radius: 8px; border: none; 
+    cursor: pointer; font-weight: bold; flex: 1; 
+}
+.btn-ok { background: #00a884; color: white; }
+.btn-cancel { background: #f0f2f5; color: #667781; }
+
+        
+        /* Sidebar & Contacts */
+        .sidebar { width: 350px; background: #fff; border-right: 1px solid #ddd; display: flex; flex-direction: column; position: relative; }
+        .contact-item { display: flex; align-items: center; padding: 15px; cursor: pointer; border-bottom: 1px solid #f2f2f2; transition: 0.3s; }
+        .contact-item:hover { background-color: #f5f6f6; }
+        .contact-item.active { background-color: #ebebeb; }
+        .contact-info { margin-left: 12px; }
+        .contact-name { font-weight: 600; font-size: 15px; color: #111B21; }
+
+        /* Main Chat Area */
+        .main-chat { flex: 1; display: flex; flex-direction: column; background: #e5ddd5; background-image: url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png'); }
+        #chat-window { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; }
+        
+        /* Messages */
+        .message { margin-bottom: 12px; padding: 8px 12px; border-radius: 8px; max-width: 60%; position: relative; min-width: 80px; box-shadow: 0 1px 1px rgba(0,0,0,0.1); }
+        .sent { background: #d9fdd3; align-self: flex-end; }
+        .received { background: #fff; align-self: flex-start; }
+        .time { font-size: 10px; color: #667781; display: block; text-align: right; margin-top: 4px; }
+        .delete-btn {
+    display: none !important; /* Menghilangkan tombol X sepenuhnya */
+}
+
+        .message:hover .delete-btn { display: block; }
+
+        /* Inputs */
+        .input-area { background: #f0f2f5; padding: 10px; display: flex; align-items: center; }
+        input { flex: 1; border: none; padding: 12px; border-radius: 8px; outline: none; }
+        button { background: #00a884; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; margin-left: 10px; font-weight: bold; }
+
+        /* Floating Action Button (FAB) */
+        .fab {
+            position: absolute; bottom: 20px; left: 20px;
+            width: 55px; height: 55px; background: #00a884;
+            border-radius: 50%; color: white; display: flex;
+            align-items: center; justify-content: center;
+            font-size: 24px; cursor: pointer; box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+            z-index: 10; transition: 0.3s;
+        }
+        .fab:hover { transform: scale(1.1); background: #008f71; }
+
+        /* Modals */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5); display: flex;
+            align-items: center; justify-content: center; z-index: 2000;
+        }
+        .modal-content {
+            background: white; padding: 25px; border-radius: 15px;
+            width: 320px; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+        }
+        .id-badge {
+            background: #f0f2f5; padding: 8px; border-radius: 5px;
+            margin: 10px 0; font-family: monospace; font-weight: bold; color: #00a884; border: 1px dashed #00a884;
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div class="sidebar">
+        <div id="sidebar-header"></div>
+        <div id="contacts-list" style="flex:1; overflow-y: auto;"></div>
+        <div class="fab" onclick="bukaMenuTambahKontak()">+</div>
+    </div>
+    <div class="main-chat">
+        <div id="chat-window"></div>
+        <div class="input-area" id="input-container" style="display:none;">
+    <button onclick="bukaMenuStiker()" style="background:none; border:none; cursor:pointer; padding:0 10px; display:flex; align-items:center;">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#54656f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 12V8H16C14.8954 8 14 7.10457 14 6V2H4C2.89543 2 2 2.89543 2 4V20C2 21.1046 2.89543 22 4 22H12"></path>
+        <path d="M14 2L20 8"></path>
+        <path d="M16 22L22 16H18C16.8954 16 16 16.8954 16 18V22Z"></path>
+    </svg>
+</button>
+
+    
+    <input type="text" id="msgInput" placeholder="Ketik pesan..." onkeypress="if(event.key==='Enter') sendMessage()">
+    <button onclick="sendMessage()">KIRIM</button>
+</div>
+
+    </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-database-compat.js"></script>
+
+<script>
+    // 1. KONFIGURASI FIREBASE
+    const firebaseConfig = {
+        apiKey: "AIzaSyA36rHoG-sNvRuyXO0g4kheIeqRWPenUAU",
+        authDomain: "waclone-fae3f.firebaseapp.com",
+        databaseURL: "https://waclone-fae3f-default-rtdb.asia-southeast1.firebasedatabase.app/", 
+        projectId: "waclone-fae3f",
+        storageBucket: "waclone-fae3f.firebasestorage.app",
+        messagingSenderId: "536158404410",
+        appId: "1:536158404410:web:f5cf1d307a15b12dd21a03",
+        measurementId: "G-S4M0976PWN"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let username = localStorage.getItem("chat_username");
+    let userPhoto = localStorage.getItem("chat_photo") || "https://cdn-icons-png.flaticon.com/512/149/149071.png";
+    let activeChatPartner = null;
+
+    function initApp() {
+        if (!username) {
+            tampilkanMenuLogin();
+        } else {
+            registerUser(); 
+            tampilkanChatUtama();
+            muatDaftarKontak();
+        }
+    }
+
+    function registerUser() {
+        db.ref("users/" + username).update({
+            username: username,
+            photo: userPhoto
+        });
+    }
+
+    function tampilkanMenuLogin() {
+        const chatWindow = document.getElementById('chat-window');
+        document.getElementById('input-container').style.display = 'none'; 
+        chatWindow.innerHTML = `
+            <div style="display: flex; align-items: center; justify-content: center; height: 100%; width: 100%; position: absolute; top: 0; left: 0; background-color: #f0f2f5; z-index: 100;">
+                <div style="background: white; padding: 40px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 400px; text-align: center;">
+                    <div style="position: relative; width: 100px; height: 100px; margin: 0 auto 20px;">
+                        <img id="previewPhoto" src="${userPhoto}" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 3px solid #00a884;">
+                        <label for="uploadPhoto" style="position: absolute; bottom: 0; right: 0; background: #00a884; color: white; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; border: 2px solid white;">📷</label>
+                        <input type="file" id="uploadPhoto" accept="image/*" style="display: none;" onchange="handlePhotoUpload(event, 'previewPhoto')">
+                    </div>
+                    <h2>Selamat Datang</h2>
+                    <input type="text" id="loginName" placeholder="Ketik ID/Nama Anda..." style="width: 100%; padding: 15px; border: 1px solid #ddd; border-radius: 10px; margin-bottom: 20px; outline: none;">
+                    <button onclick="prosesLogin()" style="width: 100%; background: #00a884; height:50px; border-radius: 10px;">MASUK</button>
+                </div>
+            </div>
+        `;
+    }
+
+    function handlePhotoUpload(event, targetId) {
+        const file = event.target.files[0];
+        const reader = new FileReader();
+        reader.onloadend = function() {
+            document.getElementById(targetId).src = reader.result;
+            userPhoto = reader.result;
+        }
+        if (file) reader.readAsDataURL(file);
+    }
+
+    function prosesLogin() {
+    const inputNama = document.getElementById('loginName').value.trim().replace(/\s+/g, '_');
+    if (inputNama !== "") {
+        localStorage.setItem("chat_username", inputNama);
+        localStorage.setItem("chat_photo", userPhoto);
+        location.reload(); 
+    } else {
+        // Ganti alert lama dengan pesanKeren
+        pesanKeren("Input Kosong", "Silakan masukkan ID atau Nama Anda untuk melanjutkan.");
+    }
+}
+
+
+    function tampilkanChatUtama() {
+        document.getElementById('sidebar-header').innerHTML = `
+            <div style="padding:15px; background:#ededed; border-bottom: 1px solid #ddd; display: flex; justify-content: space-between; align-items: center;">
+                <div style="display: flex; align-items: center;">
+                    <img src="${userPhoto}" style="width: 40px; height: 40px; border-radius: 50%; object-fit: cover; margin-right: 10px;">
+                    <strong>${username}</strong>
+                </div>
+                <button onclick="bukaPengaturan()" style="background:none; border:none; cursor:pointer; font-size:20px;">⚙️</button>
+            </div>
+        `;
+        document.getElementById('chat-window').innerHTML = `
+            <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; color:#888;">
+                <img src="https://cdn-icons-png.flaticon.com/512/1041/1041916.png" style="width:100px; opacity:0.2; margin-bottom:20px;">
+                <p>Tambah kontak dengan menekan tombol + di pojok kiri bawah</p>
+            </div>
+        `;
+    }
+
+    // --- FITUR TAMBAH KONTAK ---
+    function bukaMenuTambahKontak() {
+        const div = document.createElement('div');
+        div.className = "modal-overlay";
+        div.id = "modalTambah";
+        div.innerHTML = `
+            <div class="modal-content">
+                <h3 style="margin:0 0 10px 0">Tambah Kontak</h3>
+                <p style="font-size:12px; color:#666">ID Anda:</p>
+                <div class="id-badge">${username}</div>
+                <input type="text" id="targetID" placeholder="Masukkan ID Teman..." 
+                       style="width:100%; padding:12px; border:1px solid #ddd; border-radius:8px; box-sizing:border-box; margin:10px 0;">
+                <button onclick="prosesTambahKontak()" style="width:100%; background:#00a884; color:white; border:none; padding:12px; border-radius:8px; cursor:pointer; font-weight:bold;">CARI & TAMBAH</button>
+                <p onclick="tutupModal('modalTambah')" style="margin-top:15px; cursor:pointer; font-size:13px; color:red;">Batal</p>
+            </div>
+        `;
+        document.body.appendChild(div);
+    }
+
+    function prosesTambahKontak() {
+    const tid = document.getElementById('targetID').value.trim();
+    if(!tid) return;
+    
+    // Validasi jika menambah ID sendiri
+    if(tid === username) {
+        pesanKeren("Waduh!", "Anda tidak bisa menambah ID sendiri sebagai kontak.");
+        return;
+    }
+
+    db.ref("users/" + tid).once("value", (snap) => {
+        if(snap.exists()) {
+            db.ref(`users/${username}/my_contacts/${tid}`).set(true);
+            
+            // Pop-up Berhasil
+            pesanKeren("Berhasil!", "Kontak " + tid + " telah ditambahkan ke daftar Anda.", function() {
+                tutupModal('modalTambah');
+            });
+        } else {
+            // GANTI ALERT LAMA ANDA DI SINI:
+            // Pop-up Gagal (Custom)
+            pesanKeren(
+                "ID Tidak Ditemukan", 
+                "Maaf, ID '" + tid + "' tidak terdaftar di sistem kami. Pastikan pengetikan sudah benar.", 
+                null, 
+                false
+            );
+        }
+    });
+}
+
+
+    function muatDaftarKontak() {
+    // 1. Pantau Daftar Kontak Manual (yang kita tambah lewat tombol +)
+    db.ref(`users/${username}/my_contacts`).on("value", (snapIDs) => {
+        renderDaftarKontak();
+    });
+
+    // 2. FITUR AUTO-ADD GLOBAL: Pantau seluruh folder chats
+    db.ref("chats").on("value", (allChats) => {
+        allChats.forEach((room) => {
+            const roomId = room.key;
+            // Cek apakah Room ID mengandung ID kita (berarti ada chat masuk/keluar)
+            if (roomId.includes(username)) {
+                const partnerId = roomId.replace(username, "").replace("_", "");
+                
+                // Jika partnerId bukan kita sendiri
+                if (partnerId !== username) {
+                    // Cek apakah dia sudah ada di kontak
+                    db.ref(`users/${username}/my_contacts/${partnerId}`).once("value", (cSnap) => {
+                        if (!cSnap.exists()) {
+                            // OTOMATIS TAMBAHKAN jika ada chat masuk meskipun belum kenal
+                            db.ref(`users/${username}/my_contacts/${partnerId}`).set(true);
+                        }
+                    });
+                }
+            }
+        });
+    });
+}
+
+// Fungsi pembantu untuk menggambar ulang list di layar
+function renderDaftarKontak() {
+    db.ref(`users/${username}/my_contacts`).once("value", (snapIDs) => {
+        const list = document.getElementById('contacts-list');
+        list.innerHTML = "";
+        
+        if(!snapIDs.exists()) return;
+
+        snapIDs.forEach((child) => {
+            const friendID = child.key;
+            db.ref("users/" + friendID).once("value", (uSnap) => {
+                const u = uSnap.val() || { username: friendID, photo: "https://cdn-icons-png.flaticon.com/512/149/149071.png" };
+                
+                const div = document.createElement('div');
+                div.className = `contact-item ${activeChatPartner === friendID ? 'active' : ''}`;
+                div.onclick = () => mulaiChat(friendID);
+                div.innerHTML = `
+                    <img src="${u.photo}" style="width: 45px; height: 45px; border-radius: 50%; object-fit: cover;">
+                    <div class="contact-info" style="flex:1;">
+                        <div class="contact-name">${u.username}</div>
+                        <div style="font-size: 12px; color: #888;">Klik untuk chat</div>
+                    </div>
+                    <div id="badge-${friendID}"></div>
+                `;
+                list.appendChild(div);
+                
+                // Aktifkan kembali notifikasi angka hijau
+                const ids = [username, friendID].sort();
+                cekPesanMasuk(ids[0] + "_" + ids[1], friendID);
+            });
+        });
+    });
+}
+
+
+
+    function mulaiChat(partner) {
+    activeChatPartner = partner;
+    document.getElementById('input-container').style.display = 'flex';
+    
+    // RESET NOTIFIKASI: Simpan waktu sekarang sebagai tanda pesan sudah dibaca
+    const rid = getChatID();
+    localStorage.setItem(`last_read_${rid}`, Date.now());
+    
+    // Hilangkan angka di UI secara instan
+    const badge = document.getElementById(`badge-${partner}`);
+    if (badge) badge.innerHTML = "";
+
+    db.ref("users/" + partner).once("value", (uSnap) => {
+        // ... (sisanya tetap sama seperti kode Anda)
+        const u = uSnap.val();
+        document.getElementById('sidebar-header').innerHTML = `
+            <div style="padding:15px; background:#ededed; border-bottom: 1px solid #ddd; display: flex; align-items: center;">
+                <button onclick="keluarChat()" style="background:none; border:none; cursor:pointer; font-size:20px; margin-right:15px; color: #000000"><<<<</button>
+                <img src="${u.photo}" style="width: 40px; height: 40px; border-radius: 50%; object-fit: cover; margin-right: 10px;">
+                <strong>${u.username}</strong>
+            </div>
+        `;
+    });
+
+    muatPesanRealtime();
+}
+
+
+function getChatID() {
+        const ids = [username, activeChatPartner].sort();
+        return ids[0] + "_" + ids[1];
+    }
+
+    function sendMessage() {
+        const input = document.getElementById('msgInput');
+        const text = input.value.trim();
+        if(!text || !activeChatPartner) return;
+
+        const jam = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+        const rid = getChatID();
+
+        db.ref("chats/" + rid).push().set({
+            sender: username,
+            text: text,
+            time: jam,
+            timestamp: Date.now()
+        });
+        input.value = "";
+    }
+
+    function muatPesanRealtime() {
+    const rid = getChatID();
+    db.ref("chats").off(); 
+
+    db.ref("chats/" + rid).on("value", (snapshot) => {
+        if (rid !== getChatID()) return;
+
+        // --- FITUR AUTO-ADD KONTAK ---
+        snapshot.forEach((child) => {
+            const data = child.val();
+            // Jika orang lain mengirim pesan ke kita
+            if (data.sender !== username) {
+                // Cek apakah dia sudah ada di kontak kita
+                db.ref(`users/${username}/my_contacts/${data.sender}`).once("value", (snap) => {
+                    if (!snap.exists()) {
+                        // Jika belum ada, otomatis tambahkan ke daftar kontak kita
+                        db.ref(`users/${username}/my_contacts/${data.sender}`).set(true);
+                    }
+                });
+            }
+        });
+        // -----------------------------
+
+        const win = document.getElementById('chat-window');
+        win.innerHTML = "";
+        const deletedLocally = JSON.parse(localStorage.getItem(`deleted_${username}_${rid}`) || "[]");
+
+        snapshot.forEach((child) => {
+            const data = child.val();
+            const msgKey = child.key;
+            const isMe = data.sender === username;
+            const isSticker = data.text && data.text.startsWith("[STIKER]");
+
+            if (deletedLocally.includes(msgKey)) return;
+
+            const eventLongPress = `onmousedown="mulaiTekanLama('${msgKey}', ${isMe})" onmouseup="stopTekanLama()" ontouchstart="mulaiTekanLama('${msgKey}', ${isMe})" ontouchend="stopTekanLama()"`;
+
+            if (isSticker) {
+                const urlStiker = data.text.replace("[STIKER]", "");
+                win.innerHTML += `<div class="message ${isMe ? 'sent' : 'received'} sticker" ${eventLongPress}><img src="${urlStiker}"><span class="time">${data.time}</span></div>`;
+            } else {
+                win.innerHTML += `<div class="message ${isMe ? 'sent' : 'received'}" ${eventLongPress}><div>${data.text}</div><span class="time">${data.time}</span></div>`;
+            }
+        });
+        win.scrollTop = win.scrollHeight;
+    });
+}
+
+
+
+
+
+
+    function tampilkanOpsiHapus(key, isMe) {
+    const modalId = "modalHapus";
+    const div = document.createElement('div');
+    div.className = "modal-overlay";
+    div.id = modalId;
+    
+    // Tombol "Hapus untuk Semua" hanya muncul jika itu pesan KITA sendiri
+    let tombolHapusSemua = isMe ? 
+        `<button onclick="hapusUntukSemua('${key}')" style="width:100%; background:#f44336; color:white; border:none; padding:12px; border-radius:8px; cursor:pointer; margin-bottom:10px; font-weight:bold;">Hapus untuk Semua Orang</button>` : 
+        "";
+
+    div.innerHTML = `
+        <div class="modal-content">
+            <h3 style="margin:0 0 20px 0;">Hapus Pesan?</h3>
+            ${tombolHapusSemua}
+            <button onclick="hapusUntukSaya('${key}')" style="width:100%; background:#e0e0e0; color:black; border:none; padding:12px; border-radius:8px; cursor:pointer; font-weight:bold;">Hapus untuk Saya</button>
+            <p onclick="tutupModal('${modalId}')" style="margin-top:15px; cursor:pointer; color:#666; font-size:14px;">Batal</p>
+        </div>
+    `;
+    document.body.appendChild(div);
+}
+
+function hapusUntukSemua(key) {
+    // Memanggil pop-up custom
+    pesanKeren(
+        "Hapus untuk Semua?", // Judul
+        "Pesan ini akan dihapus dari obrolan semua orang di room ini.", // Pesan
+        function() { 
+            // Bagian ini adalah 'callback' yang jalan jika klik tombol OKE
+            db.ref(`chats/${getChatID()}/${key}`).remove();
+            if(document.getElementById('modalHapus')) tutupModal('modalHapus');
+        }, 
+        true // Menampilkan tombol 'Batal'
+    );
+}
+
+
+function hapusUntukSaya(key) {
+    pesanKeren(
+        "Hapus untuk Saya?", 
+        "Pesan ini hanya akan hilang dari layar Anda saja.", 
+        function() {
+            const rid = getChatID();
+            let deletedLocally = JSON.parse(localStorage.getItem(`deleted_${username}_${rid}`) || "[]");
+            
+            if (!deletedLocally.includes(key)) {
+                deletedLocally.push(key);
+                localStorage.setItem(`deleted_${username}_${rid}`, JSON.stringify(deletedLocally));
+            }
+            
+            if(document.getElementById('modalHapus')) tutupModal('modalHapus');
+            muatPesanRealtime(); 
+        }, 
+        true
+    );
+}
+
+
+
+    function bukaPengaturan() {
+        const div = document.createElement('div');
+        div.className = "modal-overlay";
+        div.id = "modalSettings";
+        div.innerHTML = `
+            <div class="modal-content">
+                <h3>Pengaturan Profil</h3>
+                <p style="font-size:12px; color:#666">ID Anda:</p>
+                <div class="id-badge">${username}</div>
+                <div style="position: relative; width: 80px; height: 80px; margin: 0 auto 15px;">
+                    <img id="editPhotoPreview" src="${userPhoto}" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 2px solid #00a884;">
+                    <label for="editPhotoUpload" style="position: absolute; bottom: 0; right: 0; background: #00a884; color: white; width: 25px; height: 25px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer;">📷</label>
+                    <input type="file" id="editPhotoUpload" accept="image/*" style="display: none;" onchange="handlePhotoUpload(event, 'editPhotoPreview')">
+                </div>
+                <button onclick="simpanProfil()" style="width:100%; background:#00a884; color:white; border:none; padding:12px; border-radius:8px; cursor:pointer;">SIMPAN FOTO</button>
+                <p onclick="tutupModal('modalSettings')" style="margin-top:15px; cursor:pointer; font-size:13px; color:red;">Tutup</p>
+            </div>
+        `;
+        document.body.appendChild(div);
+    }
+
+    function simpanProfil() {
+        localStorage.setItem("chat_photo", userPhoto);
+        registerUser();
+        location.reload();
+    }
+
+    function tutupModal(id) {
+        document.getElementById(id).remove();
+    }
+
+    initApp();
+    
+    function keluarChat() {
+    activeChatPartner = null;
+    
+    // Sembunyikan input area
+    document.getElementById('input-container').style.display = 'none';
+    
+    // Kembalikan header ke profil kita sendiri
+    tampilkanChatUtama();
+    
+    // Hapus listener firebase agar tidak membebani memori
+    db.ref("chats").off();
+    
+    // Reset tampilan chat ke instruksi awal
+    document.getElementById('chat-window').innerHTML = `
+        <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; color:#888;">
+            <img src="https://cdn-icons-png.flaticon.com/512/1041/1041916.png" style="width:100px; opacity:0.2; margin-bottom:20px;">
+            <p>Pilih kontak untuk mulai chatting</p>
+        </div>
+    `;
+    
+    // Hilangkan tanda aktif di daftar kontak
+    const items = document.querySelectorAll('.contact-item');
+    items.forEach(i => i.classList.remove('active'));
+}
+
+function pesanKeren(judul, teks, callback = null, showCancel = false) {
+    const overlay = document.createElement('div');
+    overlay.className = 'custom-alert-overlay';
+    
+    overlay.innerHTML = `
+        <div class="custom-alert-box">
+            <h3>${judul}</h3>
+            <p>${teks}</p>
+            <div class="alert-btns">
+                ${showCancel ? `<button class="btn-alert btn-cancel" id="alertCancel">Batal</button>` : ''}
+                <button class="btn-alert btn-ok" id="alertOk">Oke</button>
+            </div>
+        </div>
+    `;
+    
+    document.body.appendChild(overlay);
+
+    // Event Klik Oke
+    document.getElementById('alertOk').onclick = () => {
+        overlay.remove();
+        if (callback) callback();
+    };
+
+    // Event Klik Batal
+    if (showCancel) {
+        document.getElementById('alertCancel').onclick = () => {
+            overlay.remove();
+        };
+    }
+}
+
+// 1. Daftar link gambar stiker (Anda bisa ganti/tambah link ini)
+const daftarStiker = [
+    "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExOHpueG56Znd6Znd6Znd6Znd6Znd6Znd6Znd6Znd6Znd6Znd6Znd6JmVwPXYxX2ludGVybmFsX2dpZl9ieV9pZCZjdD1z/3o7TKMGpxxWlEovK0M/giphy.gif",
+    "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExOHpueG56Znd6Znd6Znd6Znd6Znd6Znd6Znd6Znd6Znd6Znd6Znd6JmVwPXYxX2ludGVybmFsX2dpZl9ieV9pZCZjdD1z/l41lTfuxSOTvHToUo/giphy.gif",
+    "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExOHpueG56Znd6Znd6Znd6Znd6Znd6Znd6Znd6Znd6Znd6Znd6Znd6JmVwPXYxX2ludGVybmFsX2dpZl9ieV9pZCZjdD1z/3o7TKVUn7iM8FMEU24/giphy.gif",
+    "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExOHpueG56Znd6Znd6Znd6Znd6Znd6Znd6Znd6Znd6Znd6Znd6Znd6JmVwPXYxX2ludGVybmFsX2dpZl9ieV9pZCZjdD1z/3o7TKD5l9vHNo8S4py/giphy.gif",
+    "https://media4.giphy.com/media/v1.Y2lkPTZjMDliOTUyM3ppb240Z2tnZzV5YjRpNDR3MTBnOHlzaGZjMng4Y3Fmd204djB4OSZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/9Rjo1WLyS5LiOg1EdQ/giphy.gif",
+    "https://files.catbox.moe/vj7t8e.png",
+    "https://files.catbox.moe/i8h2gy.png",
+    "https://files.catbox.moe/tbe88d.png"
+];
+
+// 2. Fungsi untuk memunculkan kotak pilihan stiker
+function bukaMenuStiker() {
+    const div = document.createElement('div');
+    div.className = "modal-overlay";
+    div.id = "modalStiker";
+    
+    let htmlStiker = "";
+    daftarStiker.forEach(url => {
+        // Setiap gambar stiker jika diklik akan memanggil fungsi kirimStiker
+        htmlStiker += `<img src="${url}" class="sticker-item" onclick="kirimStiker('${url}')" width="80" style="margin:5px; cursor:pointer;">`;
+    });
+
+    div.innerHTML = `
+        <div class="modal-content" style="width:300px;">
+            <h3 style="margin:0 0 15px 0;">Pilih Stiker</h3>
+            <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; max-height:250px; overflow-y:auto;">
+                ${htmlStiker}
+            </div>
+            <button onclick="tutupModal('modalStiker')" style="margin-top:15px; background:#f0f2f5; color:#555; width:100%;">Tutup</button>
+        </div>
+    `;
+    document.body.appendChild(div);
+}
+
+function cekPesanMasuk(rid, friendID) {
+    // Pantau database untuk setiap percakapan
+    db.ref("chats/" + rid).on("value", (snap) => {
+        if (!snap.exists()) return;
+
+        // Jika kita sedang buka chat dengan orang ini, jangan beri notifikasi
+        if (activeChatPartner === friendID) {
+            return;
+        }
+
+        let pesanBaru = 0;
+        const lastRead = localStorage.getItem(`last_read_${rid}`) || 0;
+
+        snap.forEach((child) => {
+            const data = child.val();
+            // Jika pengirimnya teman DAN waktunya lebih baru dari terakhir kita buka chat
+            if (data.sender === friendID && data.timestamp > lastRead) {
+                pesanBaru++;
+            }
+        });
+
+        const badgeDetail = document.getElementById(`badge-${friendID}`);
+        if (badgeDetail) {
+            badgeDetail.innerHTML = pesanBaru > 0 ? `<div class="unread-badge">${pesanBaru}</div>` : "";
+        }
+    });
+}
+
+
+// 3. Fungsi untuk mengirim stiker ke Firebase
+function kirimStiker(url) {
+    if(!activeChatPartner) return;
+
+    const jam = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+    const rid = getChatID();
+
+    // Mengirim teks dengan awalan [STIKER] agar sistem tahu ini adalah gambar
+    db.ref("chats/" + rid).push().set({
+        sender: username,
+        text: "[STIKER]" + url, 
+        time: jam,
+        timestamp: Date.now()
+    });
+    
+    tutupModal('modalStiker'); // Tutup menu stiker setelah terkirim
+}
+let timerTekan;
+
+function mulaiTekanLama(key, isMe) {
+    // Jika ditekan selama 600ms, maka jalankan fungsi hapus
+    timerTekan = setTimeout(() => {
+        // Berikan sedikit getaran (opsional untuk HP)
+        if (navigator.vibrate) navigator.vibrate(50);
+        
+        tampilkanOpsiHapus(key, isMe);
+    }, 600);
+}
+
+function stopTekanLama() {
+    // Jika dilepas sebelum 600ms, batalkan perintah hapus
+    clearTimeout(timerTekan);
+}
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(err => console.log("Gagal:", err));
+  });
+}
+
+</script>
+
+</body>
+</html>
